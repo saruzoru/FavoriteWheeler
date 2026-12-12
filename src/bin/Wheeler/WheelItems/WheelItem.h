@@ -40,8 +40,14 @@ public:
 
 	static inline const char* ITEM_TYPE_STR = "WheelItem";
 
+	/// <summary>
+	/// Height in pixels the slot name took below its first line the last time it was drawn (0 for one line).
+	/// The slot background uses it to stay around the whole name.
+	/// </summary>
+	float GetSlotTextExtraHeight() const { return _slotTextExtraHeight; }
 
 protected:
+	float _slotTextExtraHeight = 0.f;
 	Texture::Image _texture = Texture::Image();
 	Texture::Image _stat_texture = Texture::Image();
 	std::string _description = "";  // buffer for description.

@@ -44,6 +44,19 @@ namespace Drawer
 		ImU32 a_color,
 		DrawArgs a_drawArgs);
 
+	/// <summary>
+	/// Draws a texture centred on A_CENTER with the part below the row A_SPLIT_Y (pixels below the centre)
+	/// moved down by A_EXTRA pixels. The row at the split is stretched over the gap.
+	/// Used for slot backgrounds that frame a name taking more than one line.
+	/// </summary>
+	void draw_texture_split(ID3D11ShaderResourceView* a_texture,
+		ImVec2 a_center,
+		ImVec2 a_size,
+		float a_split_y,
+		float a_extra,
+		ImU32 a_color,
+		DrawArgs a_drawArgs);
+
 	void draw_arc(
 		ImVec2 center,
 		float radius_min, float radius_max,

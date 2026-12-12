@@ -201,6 +201,42 @@ void Drawer::draw_texture(ID3D11ShaderResourceView* a_texture,
 		->AddImageQuad(a_texture, pos[0], pos[1], pos[2], pos[3], uvs[0], uvs[1], uvs[2], uvs[3], a_color);
 }
 
+void Drawer::draw_texture_split(ID3D11ShaderResourceView* a_texture,
+	ImVec2 a_center,
+	ImVec2 a_size,
+	float a_split_y,
+	float a_extra,
+	ImU32 a_color,
+	DrawArgs a_drawArgs)
+{
+	const float top = -a_size.y * 0.5f;
+	const float bottom = a_size.y * 0.5f;
+	if (a_extra <= 0.f || a_size.y <= 0.f || a_split_y <= top || a_split_y >= bottom) {
+		// nothing to move, or the texture does not reach the split row
+		draw_texture(a_texture, a_center, 0, 0, a_size, a_color, a_drawArgs);
+		return;
+	}
+	const float cos_a = cosf(a_drawArgs.rotationOffset);
+	const float sin_a = sinf(a_drawArgs.rotationOffset);
+	const float left = -a_size.x * 0.5f;
+	const float right = a_size.x * 0.5f;
+	const float v = (a_split_y - top) / a_size.y;
+
+	Utils::Color::MultAlpha(a_color, a_drawArgs.alphaMult);
+	auto* drawList = ImGui::GetWindowDrawList();
+	const auto quad = [&](float a_y0, float a_y1, float a_v0, float a_v1) {
+		drawList->AddImageQuad(a_texture,
+			a_center + ImRotate(ImVec2(left, a_y0), cos_a, sin_a),
+			a_center + ImRotate(ImVec2(right, a_y0), cos_a, sin_a),
+			a_center + ImRotate(ImVec2(right, a_y1), cos_a, sin_a),
+			a_center + ImRotate(ImVec2(left, a_y1), cos_a, sin_a),
+			ImVec2(0.f, a_v0), ImVec2(1.f, a_v0), ImVec2(1.f, a_v1), ImVec2(0.f, a_v1), a_color);
+	};
+	quad(top, a_split_y, 0.f, v);                         // above the first text line: unchanged
+	quad(a_split_y, a_split_y + a_extra, v, v);           // the split row, stretched over the extra lines
+	quad(a_split_y + a_extra, bottom + a_extra, v, 1.f);  // the rest, moved down
+}
+
 void Drawer::draw_arc(ImVec2 center,
 	float radius_min, float radius_max,
 	float inner_ang_min, float inner_ang_max,

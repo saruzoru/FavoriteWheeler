@@ -88,8 +88,18 @@ void WheelEntry::DrawBackGround(
 		}
 		Texture::Image backgroundTexture = Texture::GetIconImage(backgroundImageType);
 
-		Drawer::draw_texture(backgroundTexture.texture, entryCenter, 0, 0,
-			ImVec2(backgroundTexture.width * Config::Styling::Item::Slot::BackgroundTexture::Scale, backgroundTexture.height * Config::Styling::Item::Slot::BackgroundTexture::Scale), C_SKYRIMWHITE, a_drawARGS);
+		// A name on 2 or 3 lines: move the part of the background below the first line down with it, so a
+		// skin's frame (lines above and below the name) stays around the whole name. One frame behind the text.
+		float extraTextHeight = 0.f;
+		{
+			std::shared_lock<std::shared_mutex> lock(this->_lock);
+			if (_selectedItem >= 0 && static_cast<size_t>(_selectedItem) < _items.size()) {
+				extraTextHeight = _items[_selectedItem]->GetSlotTextExtraHeight();
+			}
+		}
+		Drawer::draw_texture_split(backgroundTexture.texture, entryCenter,
+			ImVec2(backgroundTexture.width * Config::Styling::Item::Slot::BackgroundTexture::Scale, backgroundTexture.height * Config::Styling::Item::Slot::BackgroundTexture::Scale),
+			Config::Styling::Item::Slot::Text::OffsetY, extraTextHeight, C_SKYRIMWHITE, a_drawARGS);
 	}
 }
 
