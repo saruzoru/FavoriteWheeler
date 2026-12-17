@@ -49,7 +49,7 @@ void WheelItemAmmo::DrawHighlight(ImVec2 a_center, RE::TESObjectREFR::InventoryI
 		RE::InventoryEntryData* inventoryEntry = a_imap.find(this->_ammo)->second.second.get();
 		ammoDamage = RE::PlayerCharacter::GetSingleton()->GetDamage(inventoryEntry);
 	} else {
-		ammoDamage = this->_ammo->data.damage;
+		ammoDamage = this->_ammo->GetRuntimeData().data.damage;
 	}
 	
 	drawItemHighlightStatIconAndValue(a_center, this->_stat_texture, ammoDamage, a_drawArgs);

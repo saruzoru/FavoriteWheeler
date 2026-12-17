@@ -59,6 +59,8 @@ namespace Utils
 			//
 			using func_t = void (RE::ActorEquipManager::*)(RE::Actor*, RE::SpellItem*, int);
 
+			// UNVERIFIED on SE and VR. Do not resolve the legacy pair on VR.
+			if (REL::Module::IsVR()) return;
 			// ActorEquipManager::UnequipSpell. Pair from the original Wheeler (released for SE and AE); not in CommonLibSSE-NG.
 			REL::Relocation<func_t> func{ RELOCATION_ID(37947, 38903) };
 
@@ -74,6 +76,8 @@ namespace Utils
 			}
 
 			using func_t = void (RE::ActorEquipManager::*)(RE::Actor*, RE::TESShout*);
+			// UNVERIFIED on SE and VR. Do not resolve the legacy pair on VR.
+			if (REL::Module::IsVR()) return;
 			// ActorEquipManager::UnequipShout. Pair from the original Wheeler (released for SE and AE); not in CommonLibSSE-NG.
 			REL::Relocation<func_t> func{ RELOCATION_ID(37948, 38904) };
 

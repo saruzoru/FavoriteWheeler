@@ -119,44 +119,6 @@ private:
 	static inline std::map<RE::FormID, Image> icon_struct_formID;
 	static inline std::map<std::string, Image> icon_struct_keyword;
 
-	static bool load_texture_from_file(const char* filename,
-		ID3D11ShaderResourceView** out_srv,
-		int& out_width,
-		int& out_height);
-	template <typename T>
-	static void load_images(std::map<std::string, T>& a_map,
-		std::map<uint32_t, Image>& a_struct,
-		std::string& file_path)
-	{
-		for (const auto& entry : std::filesystem::directory_iterator(file_path)) {
-			if (a_map.contains(entry.path().filename().string())) {
-				if (entry.path().filename().extension() != ".svg") {
-					logger::warn("file {}, does not match supported extension '.svg'"sv,
-						entry.path().filename().string().c_str());
-					continue;
-				}
-				const auto index = static_cast<int32_t>(a_map[entry.path().filename().string()]);
-				if (load_texture_from_file(entry.path().string().c_str(),
-						&a_struct[index].texture,
-						a_struct[index].width,
-						a_struct[index].height)) {
-					//logger::trace("loading texture {}, type: {}, width: {}, height: {}"sv,
-					//	entry.path().filename().string().c_str(),
-					//	entry.path().filename().extension().string().c_str(),
-					//	a_struct[index].width,
-					//	a_struct[index].height);
-				} else {
-					logger::error("failed to load texture {}"sv, entry.path().filename().string().c_str());
-				}
-
-				//a_struct[index].width = static_cast<int32_t>(a_struct[index].width * get_resolution_scale_width());
-				//a_struct[index].height = static_cast<int32_t>(a_struct[index].height * get_resolution_scale_height());
-			}
-		}
-	}
-
-	static void load_custom_icon_images();
-
 	static inline std::string icon_directory = R"(.\Data\SKSE\Plugins\Wheeler\resources\icons)";
 	static inline std::string img_directory = R"(.\Data\SKSE\Plugins\Wheeler\resources\img)";
 	static inline std::string icon_custom_directory = R"(.\Data\SKSE\Plugins\Wheeler\resources\icons_custom)";

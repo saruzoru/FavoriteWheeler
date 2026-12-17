@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(wheeler VERSION 5.0.0 LANGUAGES CXX)
+project(wheeler VERSION 5.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -9,7 +9,7 @@ if("${PROJECT_SOURCE_DIR}" STREQUAL "${PROJECT_BINARY_DIR}")
   message(FATAL_ERROR "in-source builds are not allowed")
 endif()
 
-# One DLL for SE 1.5.97, AE 1.6.318-1.6.1179 (Steam/GOG) and 1.7.x through Address Library; VR is not built.
+# One DLL for SE 1.5.97, AE 1.6.318-1.6.1179 (Steam/GOG) and 1.7.x through Address Library; VR built, untested.
 set(WHEELER_COMMONLIB_DIR "" CACHE PATH "CommonLibSSE-NG 16.7.0+ checkout")
 set(WHEELER_JSON_INCLUDE "" CACHE PATH "nlohmann-json include folder")
 set(WHEELER_SIMPLEINI_INCLUDE "" CACHE PATH "simpleini include folder")
@@ -41,7 +41,7 @@ endif()
 set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(ENABLE_SKYRIM_SE ON CACHE BOOL "" FORCE)
 set(ENABLE_SKYRIM_AE ON CACHE BOOL "" FORCE)
-set(ENABLE_SKYRIM_VR OFF CACHE BOOL "" FORCE)
+set(ENABLE_SKYRIM_VR ON CACHE BOOL "" FORCE)
 set(COMMONLIB_ENABLE_IPO OFF CACHE BOOL "" FORCE)
 set(SKSE_SUPPORT_PATCH_SAFETY OFF CACHE BOOL "" FORCE)
 add_subdirectory("${WHEELER_COMMONLIB_DIR}" CommonLib EXCLUDE_FROM_ALL)

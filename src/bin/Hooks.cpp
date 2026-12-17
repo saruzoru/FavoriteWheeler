@@ -3,6 +3,8 @@
 // Part of Favorite Wheeler, a fork of Wheeler, Copyright (c) 2024 dTry (BSD-3-Clause, see LICENSE-Wheeler.txt)
 
 #include "Hooks.h"
+#include "CallSite.h"
+#include "Rendering/RenderManager.h"
 #include "Utilities/UniqueIDHandler.h"
 #include "bin/Config.h"
 #include "bin/UserInput/Input.h"
@@ -27,7 +29,8 @@ namespace Hooks
 				REL::Relocation<std::uintptr_t> vTable(RE::PlayerCharacter::VTABLE[0]);
 				//_RemoveItem = vTable.write_vfunc(0x56, &OnChangePlayerInventory::Hook_RemoveItem);
 				_AddObjectToContainer = vTable.write_vfunc(0x5A, &OnChangePlayerInventory::Hook_AddObjectToContainer);
-				_PickUpObject = vTable.write_vfunc(0xCC, &OnChangePlayerInventory::Hook_PickUpObject);
+				// CommonLib Actor::PickUpObject. TESObjectREFR::AddObjectToContainer is 0x5A on both.
+				_PickUpObject = vTable.write_vfunc(REL::Module::IsVR() ? 0xCE : 0xCC, &OnChangePlayerInventory::Hook_PickUpObject);
 
 				logger::info("Installed hooks for ({})", typeid(OnChangePlayerInventory).name());
 			}
@@ -97,7 +100,7 @@ namespace Hooks
 			}
 
 			//https://github.com/ahzaab/iEquipUtil/commit/34ff707f1a2654eded7023dd66237e4f6d5df578
-			void Hook_PickUpObject(RE::TESObjectREFR* a_object, uint32_t a_count, bool a_arg3, bool a_playSound)
+			void Hook_PickUpObject(RE::TESObjectREFR* a_object, std::int32_t a_count, bool a_arg3, bool a_playSound)
 			{
 				if (!a_object) {
 					return _PickUpObject(this, a_object, a_count, a_arg3, a_playSound);
@@ -170,8 +173,9 @@ namespace Hooks
 				auto& trampoline = SKSE::GetTrampoline();
 				// BSInputDeviceManager::PollInputDevices (same pair as CommonLibSSE-NG), call that dispatches the events.
 				REL::Relocation<uintptr_t> caller{ RELOCATION_ID(67315, 68617) };
-				const auto site = caller.address() + RELOCATION_OFFSET(0x7B, 0x7B);
-				if (*reinterpret_cast<const std::uint8_t*>(site) != 0xE8) {
+				const auto site = WheelerHooks::FindCallTo(caller.address(), 0x7B,
+					WheelerHooks::Site::Input, REL::Module::IsVR());
+				if (!site) {
 					logger::error("Input hook NOT installed: no call instruction at the expected site. The wheel cannot be opened.");
 					return;
 				}
@@ -187,36 +191,11 @@ namespace Hooks
 					return;
 				}
 
-				Input::GetSingleton()->ProcessAndFilter(a_evns);
+				if (RenderManager::IsReady()) Input::GetSingleton()->ProcessAndFilter(a_evns);
 
 				_DispatchInputEvent(a_dispatcher, a_evns);
 			}
 			static inline REL::Relocation<decltype(DispatchInputEvent)> _DispatchInputEvent;
-		};
-
-		//https://github.com/ersh1/Precision/blob/main/src/Hooks.h
-		class OnCameraUpdate
-		{
-		public:
-			static void Install()
-			{
-				REL::Relocation<std::uintptr_t> hook1{ RELOCATION_ID(49852, 50784) };  // 84AB90, 876700
-
-				auto& trampoline = SKSE::GetTrampoline();
-				_TESCamera_Update = trampoline.write_call<5>(hook1.address() + RELOCATION_OFFSET(0x1A6, 0x1A6), TESCamera_Update);  // 84AD36, 8768A6
-			}
-
-		private:
-			static void TESCamera_Update(RE::TESCamera* a_this)
-			{
-				_TESCamera_Update(a_this);
-				// if (Wheeler::OffsetCamera(a_this)) {  // if we offset the camera, we need to update the camera
-				// 	RE::NiUpdateData updateData;
-				// 	a_this->cameraRoot->UpdateDownwardPass(updateData, 0);
-				// }
-			}
-
-			static inline REL::Relocation<decltype(TESCamera_Update)> _TESCamera_Update;
 		};
 
 		/// <summary>
@@ -319,8 +298,7 @@ namespace Hooks
 		OnChangePlayerInventory::Install();
 		OnInputEventDispatch::Install();
 		//WheelerInventoryMarker::Install();  // NEW: Install Wheeler marker hook
-		//OnCameraUpdate::Install(); // hooking camera is a terrible idea
 
-		logger::info("Installed all hooks");
+		logger::info("Hook setup finished");
 	}
 }

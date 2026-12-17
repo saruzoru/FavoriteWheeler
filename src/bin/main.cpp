@@ -46,20 +46,29 @@ void SetupLog()
 void MessageHandler(SKSE::MessagingInterface::Message* a_msg)
 {
 	switch (a_msg->type) {
-	case SKSE::MessagingInterface::kDataLoaded:
+	case SKSE::MessagingInterface::kDataLoaded: {
+		using Clock = std::chrono::steady_clock;
+		const auto begin = Clock::now();
 		WheelItemMutableManager::GetSingleton()->Register();
 		Config::ReadStyleConfig();
 		Config::ReadControlConfig();
 
 		Config::OffsetSizingToViewport();
 		Controls::BindAllInputsFromConfig();
+		const auto beforeIcons = Clock::now();
 		Texture::Init();
+		const auto afterIcons = Clock::now();
 		Texts::LoadTranslations();
 		ModCallbackEventHandler::Register();
 		FavoritesWheelerBridge::Init();
 		MenuEventHandler::Register();
 		SettingsMenu::Install();
+		const auto end = Clock::now();
+		const auto ms = [](auto dt) { return std::chrono::duration<double, std::milli>(dt).count(); };
+		logger::info("DataLoaded: {:.1f} ms (setup {:.1f}, icons {:.1f}, registrations {:.1f})",
+			ms(end - begin), ms(beforeIcons - begin), ms(afterIcons - beforeIcons), ms(end - afterIcons));
 		break;
+	}
 
 	case SKSE::MessagingInterface::kPostLoad:
 		break;
@@ -86,9 +95,9 @@ void onSKSEInit()
 	// One allocation for all three call hooks (2 render + 1 input, 14 bytes each). Allocating twice would
 	// release the first block while its hooks still jump through it.
 	SKSE::AllocTrampoline(1 << 7);
-	RenderManager::Install();
+	const bool render = RenderManager::Install();
 	Wheeler::Init();
-	Hooks::Install();
+	if (render) Hooks::Install();
 	auto serialization = SKSE::GetSerializationInterface();
 	serialization->SetUniqueID(WHEELER_SERIALIZATION_ID);
 	SerializationEntry::BindSerializationCallbacks(serialization);
@@ -127,12 +136,8 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 	SKSE::Init(a_skse);
 
 	SetupLog();
-	if (REL::Module::IsVR()) {
-		logger::error("Favorite Wheeler: Skyrim VR is not supported.");
-		return false;
-	}
 	logger::info("{} v{} loaded, game {} [{}]", Plugin::NAME, Plugin::VERSION.string(),
-		a_skse->RuntimeVersion().string(), REL::Module::IsAE() ? "AE" : "SE");
+		a_skse->RuntimeVersion().string(), REL::Module::IsVR() ? "VR" : REL::Module::IsAE() ? "AE" : "SE");
 
 
 	auto messaging = SKSE::GetMessagingInterface();

@@ -1,13 +1,28 @@
 # Favorite Wheeler
 
-SKSE plugin for Skyrim SE/AE. A fork of [Wheeler](https://github.com/D7ry/wheeler) by dTry where the wheel mirrors
+SKSE plugin for Skyrim. A fork of [Wheeler](https://github.com/D7ry/wheeler) by dTry where the wheel mirrors
 the game's favorites. Nexus page: https://www.nexusmods.com/skyrimspecialedition/mods/166290
 
 The icons, fonts and INI files of the mod are not part of this repository.
 
+## 5.1.0
+
+Identical SVG icons share a texture. Wheeler rasterizes icons in parallel at native resolution.
+The `Icons` and `DataLoaded` entries in `wheeler.log` show startup timings.
+
+## Compatibility
+
+One DLL targets Skyrim SE 1.5.97, AE 1.6.x (Steam and GOG) and 1.7.x through Address Library.
+Unequipping spells and shouts needs testing on SE 1.5.97.
+
+Skyrim VR: built in, never run. Requires VR Address Library for SKSEVR.
+Unequipping spells and shouts from the wheel is disabled in VR.
+Please report VR display and input issues with `wheeler.log`.
+
 ## Build
 
-Requirements: Visual Studio 2022 (C++ desktop workload), CMake 3.25+, Ninja.
+Requires Visual Studio 2022 (C++ desktop workload), CMake 3.25+ and Ninja.
+Include the OpenVR headers and Win64 library in `extern/openvr` in the CommonLibSSE-NG checkout.
 
 Libraries, all for the `x64-windows-static-md` triplet:
 
@@ -34,8 +49,6 @@ cmake --build build --target wheeler
 ```
 
 Output: `build/wheeler.dll`. Install as `SKSE/Plugins/wheeler.dll` over the files of the Nexus download.
-
-One DLL covers SE 1.5.97, AE 1.6.x and 1.7.x through Address Library. VR is not built.
 
 ## License
 

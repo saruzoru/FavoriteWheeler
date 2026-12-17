@@ -3,6 +3,7 @@
 // Part of Favorite Wheeler, a fork of Wheeler, Copyright (c) 2024 dTry (BSD-3-Clause, see LICENSE-Wheeler.txt)
 
 #include "RenderManager.h"
+#include "bin/CallSite.h"
 #include "FontLoader.h"
 
 #include <d3d11.h>
@@ -29,15 +30,15 @@ namespace stl
 	// Installs a call-site hook only when the expected E8 call is there (it may already point at another plugin's
 	// trampoline; write_call chains onto it). Logs the outcome so a wrong address shows in the log, not as a crash.
 	template <class T>
-	bool write_thunk_call(const char* a_name)
+	bool write_thunk_call(const char* a_name, WheelerHooks::Site site, decltype(&T::thunk) fn = &T::thunk)
 	{
 		auto& trampoline = SKSE::GetTrampoline();
-		const REL::Relocation<std::uintptr_t> hook{ T::id, T::offset };
-		if (*reinterpret_cast<const std::uint8_t*>(hook.address()) != 0xE8) {
+		const auto hook = WheelerHooks::FindCallTo(T::id.address(), T::offset.offset(), site, REL::Module::IsVR());
+		if (!hook) {
 			logger::error("{} hook NOT installed: no call instruction at the expected site", a_name);
 			return false;
 		}
-		T::func = trampoline.write_call<5>(hook.address(), T::thunk);
+		T::func = trampoline.write_call<5>(hook, fn);
 		logger::info("{} hook installed", a_name);
 		return true;
 	}
@@ -57,6 +58,11 @@ LRESULT RenderManager::WndProcHook::thunk(HWND hWnd, UINT uMsg, WPARAM wParam, L
 void RenderManager::D3DInitHook::thunk()
 {
 	func();
+	Initialize();
+}
+
+void RenderManager::D3DInitHook::Initialize()
+{
 
 	//INFO("RenderManager: Initializing...");
 	auto render_manager = RE::BSGraphics::Renderer::GetSingleton();
@@ -98,7 +104,6 @@ void RenderManager::D3DInitHook::thunk()
 
 	//INFO("...ImGui Initialized");
 
-	initialized.store(true);
 
 	WndProcHook::func = reinterpret_cast<WNDPROC>(
 		SetWindowLongPtrA(
@@ -173,8 +178,16 @@ void RenderManager::D3DInitHook::thunk()
 	
 	//INFO("...font atlas built");
 
-	//INFO("RenderManager: Initialized");
+	initialized.store(true);
 
+}
+
+// VR only. There is no verified D3D initialization call site there.
+void RenderManager::DXGIPresentHook::VRThunk(std::uint32_t a_p1)
+{
+	static std::once_flag init;
+	std::call_once(init, [] { D3DInitHook::Initialize(); });
+	thunk(a_p1);
 }
 
 void RenderManager::DXGIPresentHook::thunk(std::uint32_t a_p1)
@@ -233,8 +246,10 @@ bool RenderManager::Install()
 	g_message->RegisterListener(MessageCallback);
 
 	// The trampoline is allocated once in main.cpp for every hook of this plugin.
-	const bool init = stl::write_thunk_call<D3DInitHook>("D3D init");
-	const bool present = init && stl::write_thunk_call<DXGIPresentHook>("Present");
+	const bool vr = REL::Module::IsVR();
+	const bool init = vr || stl::write_thunk_call<D3DInitHook>("D3D init", WheelerHooks::Site::Init);
+	const bool present = init && stl::write_thunk_call<DXGIPresentHook>("Present", WheelerHooks::Site::Present,
+		vr ? &DXGIPresentHook::VRThunk : &DXGIPresentHook::thunk);
 	g_hooksInstalled = init && present;
 	return g_hooksInstalled;
 }

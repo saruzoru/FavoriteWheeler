@@ -30,10 +30,11 @@ namespace BeastForm
 		ResolvedLists g_lists;
 
 		template <class T>
-		T* DefaultObject(RE::DEFAULT_OBJECT a_object)
+		T* DefaultObject(RE::DefaultObjectID a_object)
 		{
 			auto* manager = RE::BGSDefaultObjectManager::GetSingleton();
-			return manager ? manager->GetObject<T>(a_object) : nullptr;
+			auto** slot = manager ? manager->GetObject<T>(a_object) : nullptr;
+			return slot ? *slot : nullptr;
 		}
 
 		bool EqualsNoCase(std::string_view a_lhs, std::string_view a_rhs)
@@ -203,7 +204,7 @@ namespace BeastForm
 		if (!race) {
 			return false;
 		}
-		if (race == DefaultObject<RE::TESRace>(RE::DEFAULT_OBJECT::kVampireRace)) {
+		if (race == DefaultObject<RE::TESRace>(RE::DefaultObjectID::kVampireRace)) {
 			return true;
 		}
 		const char* editorID = race->GetFormEditorID();
@@ -217,8 +218,8 @@ namespace BeastForm
 		if (!race) {
 			return false;
 		}
-		if (race == DefaultObject<RE::TESRace>(RE::DEFAULT_OBJECT::kWerewolfRace) ||
-			race == DefaultObject<RE::TESRace>(RE::DEFAULT_OBJECT::kVampireRace)) {
+		if (race == DefaultObject<RE::TESRace>(RE::DefaultObjectID::kWerewolfRace) ||
+			race == DefaultObject<RE::TESRace>(RE::DefaultObjectID::kVampireRace)) {
 			return true;
 		}
 		RefreshLists();
@@ -281,7 +282,7 @@ namespace BeastForm
 
 		// 2. Vampire Lord: the game's own list of Vampire Lord spells and powers, in its order.
 		if (vampireLord) {
-			if (auto* list = DefaultObject<RE::BGSListForm>(RE::DEFAULT_OBJECT::kVampireSpells)) {
+			if (auto* list = DefaultObject<RE::BGSListForm>(RE::DefaultObjectID::kVampireSpells)) {
 				list->ForEachForm([&](RE::TESForm* a_form) {
 					auto* spell = a_form ? a_form->As<RE::SpellItem>() : nullptr;
 					if (spell && IsWheelSpell(spell, true) && player->HasSpell(spell)) {
