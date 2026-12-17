@@ -4,6 +4,8 @@
 
 #include "Drawer.h"
 
+#include <algorithm>
+#include <cmath>
 
 #include "imgui.h"
 
@@ -82,79 +84,55 @@ void Drawer::draw_text(float a_x,
 	drawList->AddText(font, a_font_size, position, a_color, a_text, nullptr, 0.0f, nullptr);
 }
 
-/// <summary>
-/// Splits a text into multiple lines and storing them in a vector,
-/// given a maximum width.
-/// </summary>
-/// <param name="a_text"></param>
-/// <param name="a_max_width"></param>
-/// <param name="a_font_size"></param>
-/// <param name="r_text_lines"></param>
+// An item can have a nonempty description consisting only of line breaks.
+// ImGui measures it as zero pixels wide. Never divide by a zero line count.
 static void split_text_lines_utf8(const std::string& a_text, float a_max_width, float a_font_size, std::vector<std::string>& r_text_lines)
 {
-	float raw_length = ImGui::CalcTextSize(a_text.c_str()).x * (a_font_size / ImGui::GetFontSize());
-	int num_lines = ceil(raw_length / a_max_width);
-	int line_length = ceil(a_text.length() / num_lines);
-	int curr = 0;
-	for (int i = 0; i < num_lines; i++) {
-		if (i == num_lines - 1) {
-			if (curr >= a_text.length()) {
-				break;
-			}
+	if (a_text.find_first_not_of(" \t\r\n") == std::string::npos ||
+		!std::isfinite(a_max_width) || a_max_width <= 0.f ||
+		!std::isfinite(a_font_size) || a_font_size <= 0.f) {
+		return;
+	}
+	const float fontSize = ImGui::GetFontSize();
+	if (!std::isfinite(fontSize) || fontSize <= 0.f) {
+		return;
+	}
+	const float width = ImGui::CalcTextSize(a_text.c_str()).x * (a_font_size / fontSize);
+	const float count = std::ceil(width / a_max_width);
+	if (!std::isfinite(count) || count < 1.f) {
+		return;
+	}
+
+	// Preserve the original byte budget. Cap the number of lines for narrow
+	// layouts and always consume at least one complete UTF-8 character.
+	const auto size = a_text.size();
+	const auto lines = count >= static_cast<float>(size) ? size : static_cast<std::size_t>(count);
+	const auto budget = size / lines;
+	std::size_t curr = 0;
+	for (std::size_t i = 0; i < lines && curr < size; ++i) {
+		if (i + 1 == lines || size - curr <= budget) {
 			r_text_lines.push_back(a_text.substr(curr));
+			break;
+		}
+		auto end = curr + budget;
+		while (end > curr && (a_text[end] & 0xC0) == 0x80) {
+			--end;
+		}
+		if (end == curr) {
+			do {
+				++end;
+			} while (end < size && (a_text[end] & 0xC0) == 0x80);
+		}
+		const auto space = a_text.rfind(' ', end);
+		if (space != std::string::npos && space > curr) {
+			r_text_lines.push_back(a_text.substr(curr, space - curr));
+			curr = space + 1;
 		} else {
-			int end = curr + line_length;
-			// adjust to the end of the last UTF-8 sequence
-			while (end < a_text.length() && (a_text[end] & 0xC0) == 0x80) {
-				--end;
-			}
-			int last_space = a_text.rfind(' ', end);
-			// adjust to the end of the last UTF-8 sequence
-			while (last_space > curr && (a_text[last_space] & 0xC0) == 0x80) {
-				--last_space;
-			}
-			if (last_space != std::string::npos && last_space > curr) {
-				r_text_lines.push_back(a_text.substr(curr, last_space - curr));
-				curr = last_space + 1;
-			} else {
-				r_text_lines.push_back(a_text.substr(curr, end - curr));
-				curr = end;
-			}
+			r_text_lines.push_back(a_text.substr(curr, end - curr));
+			curr = end;
 		}
 	}
 }
-
-
-/// <summary>
-/// Helper to split a text into multiple line, storing them in R_TEXT_LINES.
-/// Calculates the length of the whole text and divide it into mulple lines of approximately same length.
-/// Words(consequtive characters) won't be split mid-line.
-/// </summary>
-static void split_text_lines(const std::string& a_text, float a_max_width, float a_font_size, std::vector<std::string>& r_text_lines)
-{
-	float raw_length = ImGui::CalcTextSize(a_text.c_str()).x * (a_font_size / ImGui::GetFontSize()); // raw length of text in pixels
-	int num_lines = ceil(raw_length / a_max_width);
-	int line_length = ceil(a_text.length() / num_lines);
-	int curr = 0;
-	for (int i = 0; i < num_lines; i++) {
-		if (i == num_lines - 1) { // last line, push everything
-			if (curr >= a_text.length()) {
-				break;
-			}
-			r_text_lines.push_back(a_text.substr(curr));
-		} else {
-			int last_space = a_text.rfind(' ', curr + line_length);
-			if (last_space != std::string::npos) {
-				r_text_lines.push_back(a_text.substr(curr, last_space - curr));
-				curr = last_space + 1;
-			} else {
-				r_text_lines.push_back(a_text.substr(curr, line_length));
-				curr += line_length;
-			}
-		}
-	}
-}
-
 
 void Drawer::draw_text_block(float a_x, float a_y, std::string& a_text, ImU32 a_color, float a_font_size, float a_line_spacing, float a_line_length, DrawArgs a_drawArgs)
 {
@@ -166,6 +144,9 @@ void Drawer::draw_text_block(float a_x, float a_y, std::string& a_text, ImU32 a_
 	}
 	std::vector<std::string> text_lines;
 	split_text_lines_utf8(a_text, a_line_length, a_font_size, text_lines);
+	if (text_lines.empty()) {
+		return;
+	}
 
 	float font_height = ImGui::CalcTextSize("t").y * a_font_size / ImGui::GetFontSize();
 	float line_y = a_y;

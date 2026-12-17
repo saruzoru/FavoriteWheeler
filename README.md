@@ -5,6 +5,10 @@ the game's favorites. Nexus page: https://www.nexusmods.com/skyrimspecialedition
 
 The icons, fonts and INI files of the mod are not part of this repository.
 
+## 5.1.1
+
+Fixed a crash when highlighting an item or spell whose description contains only line breaks.
+
 ## 5.1.0
 
 Identical SVG icons share a texture. Wheeler rasterizes icons in parallel at native resolution.
