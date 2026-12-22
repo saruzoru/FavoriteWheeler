@@ -1,0 +1,292 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2025-2026 Saruzoru
+// Part of Favorite Wheeler, a fork of Wheeler, Copyright (c) 2024 dTry (BSD-3-Clause, see LICENSE-Wheeler.txt)
+
+#include "Drawer.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "imgui.h"
+
+#include "bin/Utilities/Utils.h"
+#include "bin/Config.h"
+
+inline bool isValidPointer(const void* ptr)
+{
+	return ptr != nullptr && reinterpret_cast<std::uintptr_t>(ptr) > 0x10000;
+}
+
+void Drawer::draw_text(float a_x,
+		float a_y,
+		const char* a_text,
+		ImU32 a_color,
+		float a_font_size,
+		DrawArgs a_drawArgs,
+		bool a_center_text)
+{
+	auto* font = ImGui::GetDefaultFont();
+
+	if (!isValidPointer(a_text) || !*a_text) {
+		a_text = "Already consumed out";
+	}
+
+	if (a_drawArgs.alphaMult == 0.f || a_font_size == 0) {
+		return;
+	}
+
+	Utils::Color::MultAlpha(a_color, a_drawArgs.alphaMult);
+
+	ImVec2 position = ImVec2(a_x, a_y);
+
+	if (a_center_text) {
+		float currFontSize = ImGui::GetFontSize();
+
+		float fontRatio = a_font_size / currFontSize;
+
+		ImVec2 text_size = ImGui::CalcTextSize(a_text);
+		text_size.x *= fontRatio;
+		text_size.y *= fontRatio;
+
+		auto text_x = 0.f;
+		auto text_y = 0.f;
+
+		text_x = -text_size.x * 0.5f;
+		text_y = -text_size.y * 0.5f;
+
+		position.x += text_x;
+		position.y += text_y;
+	}
+
+	auto drawList = ImGui::GetWindowDrawList();
+
+	ImVec2 shadowPos(position);
+	float shadowOffset = a_font_size * 0.05f;
+
+	shadowPos.x += shadowOffset;
+	shadowPos.y += shadowOffset;
+
+	ImU32 shadowCol = Config::Styling::Wheel::TextShadowColor;
+	Utils::Color::MultAlpha(shadowCol, a_drawArgs.alphaMult);
+
+	drawList->AddText(font, a_font_size, shadowPos, shadowCol, a_text, nullptr, 0.0f, nullptr);
+
+	drawList->AddText(font, a_font_size, position, a_color, a_text, nullptr, 0.0f, nullptr);
+}
+
+static void split_text_lines_utf8(const std::string& a_text, float a_max_width, float a_font_size, std::vector<std::string>& r_text_lines)
+{
+	if (a_text.find_first_not_of(" \t\r\n") == std::string::npos ||
+		!std::isfinite(a_max_width) || a_max_width <= 0.f ||
+		!std::isfinite(a_font_size) || a_font_size <= 0.f) {
+		return;
+	}
+	const float fontSize = ImGui::GetFontSize();
+	if (!std::isfinite(fontSize) || fontSize <= 0.f) {
+		return;
+	}
+	const float width = ImGui::CalcTextSize(a_text.c_str()).x * (a_font_size / fontSize);
+	const float count = std::ceil(width / a_max_width);
+	if (!std::isfinite(count) || count < 1.f) {
+		return;
+	}
+
+	const auto size = a_text.size();
+	const auto lines = count >= static_cast<float>(size) ? size : static_cast<std::size_t>(count);
+	const auto budget = size / lines;
+	std::size_t curr = 0;
+	for (std::size_t i = 0; i < lines && curr < size; ++i) {
+		if (i + 1 == lines || size - curr <= budget) {
+			r_text_lines.push_back(a_text.substr(curr));
+			break;
+		}
+		auto end = curr + budget;
+		while (end > curr && (a_text[end] & 0xC0) == 0x80) {
+			--end;
+		}
+		if (end == curr) {
+			do {
+				++end;
+			} while (end < size && (a_text[end] & 0xC0) == 0x80);
+		}
+		const auto space = a_text.rfind(' ', end);
+		if (space != std::string::npos && space > curr) {
+			r_text_lines.push_back(a_text.substr(curr, space - curr));
+			curr = space + 1;
+		} else {
+			r_text_lines.push_back(a_text.substr(curr, end - curr));
+			curr = end;
+		}
+	}
+}
+
+void Drawer::draw_text_block(float a_x, float a_y, std::string& a_text, ImU32 a_color, float a_font_size, float a_line_spacing, float a_line_length, DrawArgs a_drawArgs)
+{
+	if (a_text.empty()) {
+		return;
+	}
+	if (a_drawArgs.alphaMult == 0.f || a_font_size == 0) {
+		return;
+	}
+	std::vector<std::string> text_lines;
+	split_text_lines_utf8(a_text, a_line_length, a_font_size, text_lines);
+	if (text_lines.empty()) {
+		return;
+	}
+
+	float font_height = ImGui::CalcTextSize("t").y * a_font_size / ImGui::GetFontSize();
+	float line_y = a_y;
+	for (const auto& line : text_lines) {
+		draw_text(a_x, line_y, line.c_str(), a_color, a_font_size, a_drawArgs);
+		line_y += (font_height + a_line_spacing);
+	}
+}
+
+void Drawer::draw_texture(ID3D11ShaderResourceView* a_texture,
+	ImVec2 a_center,
+	float a_offset_x,
+	float a_offset_y,
+	ImVec2 a_size,
+	ImU32 a_color,
+	DrawArgs a_drawArgs)
+{
+	a_center = ImVec2(a_center.x + a_offset_x, a_center.y + a_offset_y);
+	const float cos_a = cosf(a_drawArgs.rotationOffset);
+	const float sin_a = sinf(a_drawArgs.rotationOffset);
+	const ImVec2 pos[4] = { a_center + ImRotate(ImVec2(-a_size.x * 0.5f, -a_size.y * 0.5f), cos_a, sin_a),
+		a_center + ImRotate(ImVec2(+a_size.x * 0.5f, -a_size.y * 0.5f), cos_a, sin_a),
+		a_center + ImRotate(ImVec2(+a_size.x * 0.5f, +a_size.y * 0.5f), cos_a, sin_a),
+		a_center + ImRotate(ImVec2(-a_size.x * 0.5f, +a_size.y * 0.5f), cos_a, sin_a)
+
+	};
+	ImVec2 uvs[4] = { ImVec2(0.0f, 0.0f), ImVec2(1.0f, 0.0f), ImVec2(1.0f, 1.0f), ImVec2(0.0f, 1.0f) };
+
+	Utils::Color::MultAlpha(a_color, a_drawArgs.alphaMult);
+	ImGui::GetWindowDrawList()
+		->AddImageQuad(a_texture, pos[0], pos[1], pos[2], pos[3], uvs[0], uvs[1], uvs[2], uvs[3], a_color);
+}
+
+void Drawer::draw_texture_split(ID3D11ShaderResourceView* a_texture,
+	ImVec2 a_center,
+	ImVec2 a_size,
+	float a_split_y,
+	float a_extra,
+	ImU32 a_color,
+	DrawArgs a_drawArgs)
+{
+	const float top = -a_size.y * 0.5f;
+	const float bottom = a_size.y * 0.5f;
+	if (a_extra <= 0.f || a_size.y <= 0.f || a_split_y <= top || a_split_y >= bottom) {
+		draw_texture(a_texture, a_center, 0, 0, a_size, a_color, a_drawArgs);
+		return;
+	}
+	const float cos_a = cosf(a_drawArgs.rotationOffset);
+	const float sin_a = sinf(a_drawArgs.rotationOffset);
+	const float left = -a_size.x * 0.5f;
+	const float right = a_size.x * 0.5f;
+	const float v = (a_split_y - top) / a_size.y;
+
+	Utils::Color::MultAlpha(a_color, a_drawArgs.alphaMult);
+	auto* drawList = ImGui::GetWindowDrawList();
+	const auto quad = [&](float a_y0, float a_y1, float a_v0, float a_v1) {
+		drawList->AddImageQuad(a_texture,
+			a_center + ImRotate(ImVec2(left, a_y0), cos_a, sin_a),
+			a_center + ImRotate(ImVec2(right, a_y0), cos_a, sin_a),
+			a_center + ImRotate(ImVec2(right, a_y1), cos_a, sin_a),
+			a_center + ImRotate(ImVec2(left, a_y1), cos_a, sin_a),
+			ImVec2(0.f, a_v0), ImVec2(1.f, a_v0), ImVec2(1.f, a_v1), ImVec2(0.f, a_v1), a_color);
+	};
+	quad(top, a_split_y, 0.f, v);
+	quad(a_split_y, a_split_y + a_extra, v, v);
+	quad(a_split_y + a_extra, bottom + a_extra, v, 1.f);
+}
+
+void Drawer::draw_arc(ImVec2 center,
+	float radius_min, float radius_max,
+	float inner_ang_min, float inner_ang_max,
+	float outer_ang_min, float outer_ang_max,
+	ImU32 a_color, uint32_t segments, DrawArgs a_drawArgs)
+{
+	auto drawList = ImGui::GetWindowDrawList();
+
+	const float fAngleStepInner = (inner_ang_max - inner_ang_min) / segments;
+	const float fAngleStepOuter = (outer_ang_max - outer_ang_min) / segments;
+
+	const ImVec2& vTexUvWhitePixel = ImGui::GetDrawListSharedData()->TexUvWhitePixel;
+
+	Utils::Color::MultAlpha(a_color, a_drawArgs.alphaMult);
+
+	drawList->PrimReserve(segments * 6, (segments + 1) * 2);
+	for (int iSeg = 0; iSeg <= segments; ++iSeg) {
+		float fCosInner = cosf(inner_ang_min + fAngleStepInner * iSeg);
+		float fSinInner = sinf(inner_ang_min + fAngleStepInner * iSeg);
+		float fCosOuter = cosf(outer_ang_min + fAngleStepOuter * iSeg);
+		float fSinOuter = sinf(outer_ang_min + fAngleStepOuter * iSeg);
+
+		if (iSeg < segments) {
+			drawList->PrimWriteIdx(drawList->_VtxCurrentIdx + 0);
+			drawList->PrimWriteIdx(drawList->_VtxCurrentIdx + 2);
+			drawList->PrimWriteIdx(drawList->_VtxCurrentIdx + 1);
+			drawList->PrimWriteIdx(drawList->_VtxCurrentIdx + 3);
+			drawList->PrimWriteIdx(drawList->_VtxCurrentIdx + 2);
+			drawList->PrimWriteIdx(drawList->_VtxCurrentIdx + 1);
+		}
+
+		drawList->PrimWriteVtx(ImVec2(center.x + fCosInner * radius_min, center.y + fSinInner * radius_min), vTexUvWhitePixel, a_color);
+		drawList->PrimWriteVtx(ImVec2(center.x + fCosOuter * radius_max, center.y + fSinOuter * radius_max), vTexUvWhitePixel, a_color);
+	}
+}
+
+static inline uint32_t bigLerp(uint32_t a, uint32_t b, double t)
+{
+	return (a + (b - a) * t);
+}
+
+void Drawer::draw_arc_gradient(ImVec2 center, float radius_min, float radius_max,
+	float inner_ang_min, float inner_ang_max,
+	float outer_ang_min, float outer_ang_max,
+	ImU32 color_start, ImU32 color_end, uint32_t segments, DrawArgs a_drawArgs)
+{
+	const float fAngleStepInner = (inner_ang_max - inner_ang_min) / segments;
+	const float fAngleStepOuter = (outer_ang_max - outer_ang_min) / segments;
+
+	const ImVec2& vTexUvWhitePixel = ImGui::GetDrawListSharedData()->TexUvWhitePixel;
+
+	auto drawList = ImGui::GetWindowDrawList();
+	drawList->PrimReserve(segments * 6, (segments + 1) * 2);
+	for (int iSeg = 0; iSeg <= segments; ++iSeg) {
+		float fCosInner = cosf(inner_ang_min + fAngleStepInner * iSeg);
+		float fSinInner = sinf(inner_ang_min + fAngleStepInner * iSeg);
+		float fCosOuter = cosf(outer_ang_min + fAngleStepOuter * iSeg);
+		float fSinOuter = sinf(outer_ang_min + fAngleStepOuter * iSeg);
+
+		if (iSeg < segments) {
+			drawList->PrimWriteIdx(drawList->_VtxCurrentIdx + 0);
+			drawList->PrimWriteIdx(drawList->_VtxCurrentIdx + 2);
+			drawList->PrimWriteIdx(drawList->_VtxCurrentIdx + 1);
+			drawList->PrimWriteIdx(drawList->_VtxCurrentIdx + 3);
+			drawList->PrimWriteIdx(drawList->_VtxCurrentIdx + 2);
+			drawList->PrimWriteIdx(drawList->_VtxCurrentIdx + 1);
+		}
+
+		ImU32 colorInner = bigLerp(color_start, color_end, 0);
+		Utils::Color::MultAlpha(colorInner, a_drawArgs.alphaMult);
+		drawList->PrimWriteVtx(ImVec2(center.x + fCosInner * radius_min, center.y + fSinInner * radius_min), vTexUvWhitePixel, colorInner);
+
+		ImU32 colorOuter = bigLerp(color_start, color_end, 1);
+		Utils::Color::MultAlpha(colorOuter, a_drawArgs.alphaMult);
+		drawList->PrimWriteVtx(ImVec2(center.x + fCosOuter * radius_max, center.y + fSinOuter * radius_max), vTexUvWhitePixel, colorOuter);
+	}
+}
+
+void Drawer::draw_circle_filled(const ImVec2& center, float radius, ImU32 color, int segments, DrawArgs a_drawArgs)
+{
+	Utils::Color::MultAlpha(color, a_drawArgs.alphaMult);
+	ImGui::GetWindowDrawList()->AddCircleFilled(center, radius, color, segments);
+}
+
+void Drawer::draw_triangle_filled(const ImVec2& p1, const ImVec2& p2, const ImVec2& p3, ImU32 color, DrawArgs a_drawArgs)
+{
+	Utils::Color::MultAlpha(color, a_drawArgs.alphaMult);
+	ImGui::GetWindowDrawList()->AddTriangleFilled(p1, p2, p3, color);
+}
